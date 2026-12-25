@@ -65,6 +65,7 @@ Look for changes that are easy to miss:
 | Finding | Do |
 |---|---|
 | Change serves a known requirement | record the ID |
+| Change belongs to a technical task: its Jira ticket says so and has its own checks | record the ticket key and these checks as the source |
 | Change has no requirement | list it and ask: missing requirement, technical work, or not intended? |
 | Requirement only partly built | say which acceptance criteria are done and which are not. Ask whether the rest comes in a later PR |
 | Code does something other than the requirement says | record it as a mismatch. If the requirement is clear, the test will follow it and no question is needed. If the requirement itself is unclear, ask |

@@ -23,7 +23,7 @@ import testflow as TF                       # noqa: E402
 CONTEXT = "testing-phase"
 RULES = (".claude", ".githooks", "CLAUDE.md", ".mcp.json")
 FIELDS = "number,title,state,isDraft,author,baseRefName,headRefName,headRefOid,isCrossRepository,mergeCommit,url,body,commits,files,id"
-NOT_JIRA = {"FR", "NFR", "BR", "REQ", "AC", "ADR", "TC", "DEF", "PR", "UTF", "ISO", "SHA", "RFC", "HTTP", "CVE", "CWE", "SEC", "US", "WCAG", "TLS", "ES"}
+NOT_JIRA = {"SCR", "ROLE", "WAVE", "UC", "FR", "NFR", "BR", "REQ", "AC", "ADR", "TC", "DEF", "PR", "UTF", "ISO", "SHA", "RFC", "HTTP", "CVE", "CWE", "SEC", "US", "WCAG", "TLS", "ES"}
 LOG = TF.S / "pr-log.json"
 
 

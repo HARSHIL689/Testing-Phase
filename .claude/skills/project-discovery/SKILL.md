@@ -21,7 +21,7 @@ Every later testing skill trusts the project profile you write. A wrong guess he
 ## Inputs
 
 - The state folder. Steps 1 to 3 work before it is approved, so a first message can already contain useful questions; nothing can be saved or gated until it is. `testflow` means `python .claude/hooks/testflow.py`. If that file is missing, setup belongs to test-orchestrator: tell the user to run it first, and stop.
-- `requirement.md` and `architecture.md` from the architecture phase, normally in `docs/`. They are the main reference for the whole testing phase. Names vary (`requirements.md`, `srs.md`, `hld.md`), and one design pack can hold both; use the paths you are given or find them in step 2.
+- `requirement.md` and `architecture.md` from the architecture phase, normally in `docs/`. They are the main reference for the whole testing phase. Names vary (`requirements.md`, `requirements.json`, `srs.md`, `hld.md`), and one design pack can hold both; use the paths you are given or find them in step 2.
 - Jira, if it is connected: only the project key and how its statuses are named.
 
 `discover` means `python ${CLAUDE_SKILL_DIR}/scripts/discover.py`.

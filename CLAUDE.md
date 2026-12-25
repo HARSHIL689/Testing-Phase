@@ -13,7 +13,7 @@ This section is for people and for Claude. It applies to testing only; requireme
 
 ## Before you start (once)
 
-1. The requirements and the architecture are in `docs/requirement.md` and `docs/architecture.md`. If they are somewhere else, Claude asks whether to search for them or whether you give the path.
+1. The requirements and the architecture are in `docs/requirement.md` and `docs/architecture.md`. `requirements.md` and `requirements.json` work too. If they are somewhere else, Claude asks whether to search for them or whether you give the path.
 2. GitHub is connected: `gh auth login`.
 3. Jira is connected, if you use it: Claude adds the connection, you type `/mcp` and sign in.
 4. The folder `.claude` and this file are saved on the main branch.
@@ -94,6 +94,7 @@ The folder `testing/` stays on your computer and is not stored in Git. The tests
 | You see | Do |
 |---|---|
 | "testflow guard: ..." | normal: an action was stopped because it was not approved. Claude asks you if it is needed |
+| Another phase, such as `/jira-orchestrator`, is stopped by "testflow guard" | testing still runs in this window. Start each phase in its own Claude Code window (`/clear` also works) |
 | Nothing is ever blocked, or approvals are not recorded | close Claude Code and start it again in this folder |
 | "testing rules differ in this pull request" | the branch is older than the setup: its author merges the main branch into it |
 | GitHub or Jira cannot be reached | `gh auth login`, or `/mcp`; then `/test-orchestrator` again |

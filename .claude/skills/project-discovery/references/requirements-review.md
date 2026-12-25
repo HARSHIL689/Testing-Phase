@@ -11,6 +11,9 @@ The architecture phase uses these IDs. Only the first group is requirements:
 | `A-n` | assumption nobody has confirmed | question to the user, if a test depends on it |
 | `Q-n` | open question | question to the user |
 | `ADR-n` | decision | background |
+| `SCR-n`, `ROLE-n` | screen, user role | helps to find screens and permissions; no row |
+| `US-n` | user story | detail of the `FR` it names; no row of its own if the `FR` has one |
+| exclusions, "out of scope" | deliberately not built | write it down; its presence in the code is a mismatch |
 
 Useful sections in the architecture document: L2 data rules, L3 API contracts and errors, L4 states, L6 error table, L7 who may do what, H9 numeric targets, L10 criterion to test layer, L11 requirement to component to test, F7 and F8 browsers and screen tests. Note in the profile where each one is. If the document labels something `Recommended` or `Assumption`, it is not decided yet.
 

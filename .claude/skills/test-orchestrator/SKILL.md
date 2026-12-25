@@ -48,13 +48,13 @@ Only the user's own typed reply (`approve G-003`), or a rule the user wrote in `
 | `/test-orchestrator` | continue a run that waits; otherwise `prtool list`, then test each open pull request that needs it, one after the other, in the order shown |
 | `/test-orchestrator 12`, a link or a branch | that pull request |
 | `/test-orchestrator status` | in simple words: what is tested, what failed, what waits for whom |
-| `/test-orchestrator release` | milestone or release: everything on the main branch, then the final summary |
+| `/test-orchestrator release` | milestone or release: everything on the main branch, with the open Jira tasks labelled `testing`, then the final summary |
 
 A project without GitHub is tested by branch: the user names the branch and what it is compared with, and the result goes into the report instead of a pull request.
 
 ## When you must ask
 
-Ask whenever two sensible people could decide differently: an unclear or missing requirement, a story that says something else than `requirement.md`, a change without a requirement, an assumption (`A-n`) or open question (`Q-n`) a test depends on, a tool choice with consequences, a failure you cannot classify. In every step, and also when a sub-skill or subagent reports the doubt. Do not decide and mention it afterwards.
+Ask whenever two sensible people could decide differently: an unclear or missing requirement, a story that says something else than `requirement.md`, a change without a requirement (a technical task from the backlog has its own checks, see `references/pr-and-jira.md`), an assumption (`A-n`) or open question (`Q-n`) a test depends on, a tool choice with consequences, a failure you cannot classify. In every step, and also when a sub-skill or subagent reports the doubt. Do not decide and mention it afterwards.
 
 Write for somebody who does not program. Use `AskUserQuestion` when it is available:
 

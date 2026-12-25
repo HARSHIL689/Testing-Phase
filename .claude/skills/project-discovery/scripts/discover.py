@@ -119,9 +119,10 @@ def c_names(a):
 
 
 DOCS = {
-    "requirements": re.compile(r"^(?:\w+[-_ ])?(?:requirements?|srs|prd|user[-_ ]stories)(?:[-_ ]?(?:spec\w*|doc\w*|v?\d[\d.]*))?\.(md|docx?|pdf)$", re.I),
+    "requirements": re.compile(r"^(?:\w+[-_ ])?(?:requirements?|srs|prd)(?:[-_ ]?(?:spec\w*|doc\w*|v?\d[\d.]*))?\.(md|json|docx?|pdf)$", re.I),
     "architecture": re.compile(r"^(?:\w+[-_ ])?(?:architecture|hld|lld|(?:system|technical|solution|high[-_ ]level|low[-_ ]level)[-_ ]design|design[-_ ](?:pack|doc\w*)|system[-_ ]architecture)(?:[-_ ]?(?:spec\w*|doc\w*|v?\d[\d.]*))?\.(md|docx?|pdf)$", re.I),
 }
+STORIES = re.compile(r"^(?:\w+[-_ ])?user[-_ ]?stor(?:y|ies)[\w.-]*\.(md|json)$", re.I)      # a breakdown of the requirements, not a replacement
 
 
 def sniff(f):
@@ -140,9 +141,12 @@ def c_documents(a):
     for kind, pat in DOCS.items():
         out[kind] = sorted([f for f in here if pat.search(PurePosixPath(f).name)], key=lambda f: (not f.lower().startswith("docs/"), f.count("/"), f))
     for kind, fl in out.items():
-        show(kind, [f + (f"  ({sniff(f)})" if f.lower().endswith(".md") else "  (not a .md file: ask the user for the .md version)") for f in fl])
+        show(kind, [f + (f"  ({sniff(f)})" if f.lower().endswith((".md", ".json")) else "  (not a .md file: ask the user for the .md version)") for f in fl])
+    stories = [f for f in here if STORIES.search(PurePosixPath(f).name)]
+    if stories:
+        show("User stories (extra detail, not the requirements)", [f"{f}  ({sniff(f)})" for f in stories])
     if a.search:
-        listed = {f for fl in out.values() for f in fl}
+        listed = {f for fl in [*out.values(), stories] for f in fl}
         other = [f for f in fs if f.lower().endswith(".md") and f not in listed and re.search(r"\b(FR|NFR|BR)-\d+", (ROOT / f).read_text(encoding="utf-8", errors="replace"))]
         show("Other .md files that contain requirement IDs", [f"{f}  ({sniff(f)})" for f in other])
     miss = [k for k, fl in out.items() if not fl]
@@ -225,16 +229,57 @@ def c_manifests(a):
 
 VAGUE = re.compile(r"\b(suitable|appropriate|adequate|reasonable|fast|quick(?:ly)?|slow|user[- ]friendly|intuitive|easy|easily|simple|robust|secure(?:ly)?|scalable|efficient(?:ly)?|flexible|modern|as needed|if possible|when necessary|etc|and so on|some|several|many|few|large|small|soon|TBD|TBC|TODO|to be (?:defined|decided|confirmed)|normally|usually|sometimes)\b|\?\?", re.I)
 OTHER = {"A": "assumption", "ASM": "assumption", "Q": "open question", "OQ": "open question", "ADR": "decision"}
-NOISE = {"UTF", "ISO", "SHA", "RFC", "HTTP", "TLS", "AES", "WCAG", "CWE", "CVE", "TC", "DEF", "H", "L", "F", "P", "S", "M", "E"}
+NOISE = {"SCR", "ROLE", "WAVE", "UTF", "ISO", "SHA", "RFC", "HTTP", "TLS", "AES", "WCAG", "CWE", "CVE", "TC", "DEF", "H", "L", "F", "P", "S", "M", "E"}
 RID = re.compile(r"\b(AC-[A-Z]+-\d+(?:[-.]\d+)+|[A-Z][A-Z0-9]{0,9}(?:-[A-Z]{1,6})?-\d+(?:\.\d+)*)\b")
 MODAL = re.compile(r"\b(must|shall|should|can|will|may|needs? to|has to|have to|is able to|are able to|cannot|only)\b", re.I)
 
 
 def md(p):
     q = Path(os.path.realpath(ROOT / p))
-    if ROOT not in q.parents or q.suffix.lower() != ".md" or not q.is_file():
-        die(f"Not a .md file in this project: {p}")
-    return q.read_text(encoding="utf-8", errors="replace")
+    ok = q.suffix.lower() == ".md" or is_json_doc(p)
+    if ROOT not in q.parents or not ok or not q.is_file():
+        die(f"Not a .md file, requirements.json or user-stories.json in this project: {p}")
+    t = q.read_text(encoding="utf-8-sig", errors="replace")
+    return t if q.suffix.lower() == ".md" else json_lines(t, p)
+
+
+def is_json_doc(p):
+    n = PurePosixPath(str(p).replace("\\", "/")).name
+    return n.lower().endswith(".json") and bool(DOCS["requirements"].search(n) or STORIES.search(n))
+
+
+def json_lines(t, p):
+    """Requirements stored as JSON, turned into one line per entry, so they are read like a Markdown list."""
+    try:
+        data = json.loads(t)
+    except ValueError as e:
+        die(f"{p} is not valid JSON, so it cannot be used: {e}")
+    out = []
+
+    def flat(x):
+        if isinstance(x, dict):
+            return "; ".join(f"{k}: {flat(v)}" for k, v in x.items() if v not in (None, "", [], {}))
+        return ", ".join(flat(v) for v in x) if isinstance(x, list) else " ".join(str(x).split())
+
+    def walk(x, head):
+        if isinstance(x, dict):
+            key = next((k for k in x if k.lower() in ("id", "key", "ref", "code") and isinstance(x[k], str)), None)
+            if key:
+                out.append(f"- {x[key]}: " + flat({k: v for k, v in x.items() if k != key}))
+                return
+            for k, v in x.items():
+                if RID.fullmatch(k):
+                    out.append(f"- {k}: {flat(v)}")
+                elif isinstance(v, (dict, list)):
+                    out.append(f"## {k}")
+                    walk(v, k)
+                elif v not in (None, ""):
+                    out.append(f"- {k}: {flat(v)}")
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, head) if isinstance(v, (dict, list)) else out.append(f"- {head}: {flat(v)}")
+    walk(data, "")
+    return "\n".join(out)
 
 
 def c_requirements(a):
@@ -257,7 +302,7 @@ def c_requirements(a):
                 other[OTHER[rid[1].split("-")[0]]].append((rid[1], f"{f}:{i}", line.strip()[:140]))
                 continue
             item = re.match(r"^\s*([-*+]|\d+[.)]|\|)\s*", line)
-            if not (rid or (item and MODAL.search(line)) or MODAL.search(line)):
+            if not (rid or MODAL.search(line) or f.lower().endswith(".json")):
                 continue
             n += 1
             flags = []
@@ -277,6 +322,14 @@ def c_requirements(a):
         for x, where, text in rows:
             first.setdefault(x, f"{x}  {where}  {text}")
         show(f"{kind.capitalize()}s: {len(first)}. NOT requirements" + (". Ask the user to confirm the ones that a test depends on" if kind != "decision" else ""), list(first.values()))
+    spell = defaultdict(set)
+    for x in seen:
+        m = re.fullmatch(r"([A-Z]+)-0*(\d+)", x)
+        if m:
+            spell[m[1], m[2]].add(x)
+    for xs in spell.values():
+        if len(xs) > 1:
+            print(f"\nSAME NUMBER, DIFFERENT SPELLING: {' / '.join(sorted(xs))}. ASK THE USER once whether these are the same requirements, then use the spelling of the requirements document.")
     print(f"\n{n} candidate lines, {len(seen)} distinct IDs, {noid} without an ID. Read the documents too: wording this pass does not know is missed.")
 
 
@@ -288,8 +341,8 @@ def fp(f):
 def c_fingerprint(a):
     for f in a.files:
         f = f.replace("\\", "/")
-        if not (f.lower().endswith(".md") or (MANIFEST.search(f) and TF and TF.allowed("read", f))):
-            die(f"{f}: only .md files, and manifests covered by a read gate")
+        if not (f.lower().endswith(".md") or is_json_doc(f) or (MANIFEST.search(f) and TF and TF.allowed("read", f))):
+            die(f"{f}: only .md files, requirements.json, user-stories.json, and manifests covered by a read gate")
         print(f"| `{f}` | {fp(f)} |")
 
 

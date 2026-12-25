@@ -30,6 +30,24 @@ The implementation phase leaves the story in a handoff status such as "Ready for
 
 If there is no fitting status, for example none for testing, ask; `null` means that only a comment is written. Never create statuses, fields or issue types. Without Jira, write `"project": null` and do not ask again.
 
+## Working with the Jira phase
+
+The Jira phase creates the backlog from the requirements and the architecture. Its tickets have a `Source Refs` block. Use it:
+
+| In the ticket | Use |
+|---|---|
+| Requirements: `FR-001`, `NFR-002` | the link to `requirement.md`, which stays the main reference |
+| Requirements: None, technical enabler | a technical task, such as a migration or a pipeline step. It needs no requirement and no question. Expected results come from its verification checks and from the section of `architecture.md` it names. No checks in the ticket: ask |
+| Actor / Roles | who must be allowed. All other roles must be refused, if the documents say so |
+| `AC1`, `AC2`, or a list with boxes | acceptance criteria. Write them as `SHOP-12 AC-1`; number a list from the top |
+| "is blocked by" | the earlier functionality this one uses: a hint for `depends_on`, so for integration tests. Check it in the code |
+| Scope OUT, exclusions | not tested here, and not a defect when missing |
+| Definition of Done: review, deployment, sign-off | not part of testing |
+
+**Tasks labelled `testing`** (load tests, complete user journeys, evaluation sets) belong to testing, not to implementation, and have no pull request. Pick them up with `/test-orchestrator release`, or earlier if the user asks: name them in the plan and with `--jira`, and comment the result on them. Their test files stay in the project folder; ask the user on which branch to save them.
+
+**Its next run compares all issues with the documents.** The form of our bugs, described below, keeps it from treating them as duplicates or giving them an epic.
+
 ## Working with the implementation phase
 
 The implementation phase delivers one story as one branch (`feature/SHOP-12-...`) and one pull request ("SHOP-12: ..."), then stops until it sees four things: a test result for exactly the newest commit, approval by a human reviewer, the merge by a person, and the user's request to go on. So:
@@ -108,7 +126,16 @@ Work like a tester in a team: the story shows where the work is, each defect is 
 **When something failed**
 
 1. For each open defect, look into `bugs` in `testing/jira.json` and search the project for the defect or the same symptom. Never create a bug twice. If it exists and was closed, reopen it with a comment.
-2. Create a **Bug**: title "FR-3: order of exactly 500 gets the discount"; description with steps, expected result with its requirement, actual result, environment, commit, link to the pull request, evidence ID; labels `testing-phase` and the requirement ID; priority from the severity in `testing/defects.md`. If the project requires other fields, ask. While the pull request is open, the description starts with: "Found while testing SHOP-12. To be fixed on branch <branch>, pull request #<n>, under SHOP-12. Not a separate task." Do not put the bug into the story's epic. Otherwise the implementation phase would pick it as its next task and open a second branch. If the pull request was already merged, leave this sentence out: planning decides when the bug is done.
+2. Create a **Bug**: title "FR-3: order of exactly 500 gets the discount"; description with steps, expected result with its requirement, actual result, environment, commit, link to the pull request, evidence ID; labels `testing-phase` and the requirement ID; priority from the severity in `testing/defects.md`. If the project requires other fields, ask. While the pull request is open, the description starts with: "Found while testing SHOP-12. To be fixed on branch <branch>, pull request #<n>, under SHOP-12. Not a separate task." End every bug description with this block, in the form the Jira phase uses:
+
+```markdown
+### Source Refs
+- Requirements: FR-001
+- Baseline Story ID: SHOP-12
+- Standalone on purpose: defect found in testing, not a duplicate of SHOP-12, no epic
+```
+
+Do not put the bug into the story's epic. Otherwise the implementation phase would pick it as its next task and open a second branch. If the pull request was already merged, leave this sentence out: planning decides when the bug is done.
 3. Write its key into `bugs` in `testing/jira.json` and into `testing/defects.md`, at once.
 4. Link it to the story with **relates to**, or the nearest name in this Jira. Not with "blocks": the implementation phase reads that as a task that must be merged first, and both would wait for each other.
 5. Assign it to the author of the pull request. Look the person up in Jira by name or e-mail; if there is not exactly one match, ask, and save the answer under `people`.
