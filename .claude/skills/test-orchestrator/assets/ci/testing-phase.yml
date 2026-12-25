@@ -1,0 +1,187 @@
+# Testing phase on pull requests, with a human deciding every gate.
+# Read .claude/skills/test-orchestrator/references/pr-automation.md before changing permissions or triggers.
+name: Testing phase
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: testing-pr-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+env:
+  PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+  GH_REPO: ${{ github.repository }}
+  TESTFLOW_ENFORCE: "1"
+
+jobs:
+  test:
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       startsWith(github.event.comment.body, '/testing') && github.event.comment.user.type != 'Bot' &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    outputs:
+      head: ${{ steps.pr.outputs.head }}
+      branch: ${{ steps.pr.outputs.branch }}
+      base: ${{ steps.pr.outputs.base }}
+    steps:
+      - name: Check the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GH_REPO/pulls/$PR" > pr.json
+          if [ "$(jq -r '.head.repo.full_name' pr.json)" != "$GH_REPO" ]; then
+            echo "Fork pull requests are not tested automatically."; exit 1
+          fi
+          {
+            echo "head=$(jq -r .head.sha pr.json)"
+            echo "branch=$(jq -r .head.ref pr.json)"
+            echo "base=$(jq -r .base.ref pr.json)"
+          } >> "$GITHUB_OUTPUT"
+          rm pr.json
+
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.pr.outputs.head }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+
+      - name: Take guard, skills and settings from the base branch
+        env:
+          BASE: ${{ steps.pr.outputs.base }}
+        run: |
+          rm -rf .claude
+          git checkout "origin/$BASE" -- .claude
+          test -f .claude/hooks/testflow.py
+          grep -q hook-guard .claude/settings.json
+
+      - name: Restore saved state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DIR=$(python -c "import json;print(json.load(open('.claude/testing-guard.json')).get('state_dir','testing'))")
+          echo "STATE_DIR=$DIR" >> "$GITHUB_ENV"
+          ID=$(gh api "repos/$GH_REPO/actions/artifacts?name=testing-state-pr-$PR&per_page=100" \
+            --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .id // empty')
+          if [ -n "$ID" ]; then
+            gh api "repos/$GH_REPO/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/state.zip"
+            mkdir -p "$DIR"
+            unzip -oq "$RUNNER_TEMP/state.zip" -d "$DIR"
+          fi
+
+      - name: Rebuild approvals from reviewer comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVERS: ${{ vars.TESTING_APPROVERS }}
+        run: python .claude/hooks/testflow.py ci-sync --repo "$GH_REPO" --pr "$PR" --approvers "$APPROVERS"
+
+      # Add the project's own setup here (language runtime, dependencies, test services).
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: "/test-orchestrator --ci PR-${{ env.PR }} base ${{ steps.pr.outputs.base }}"
+          claude_args: >-
+            --max-turns 80
+            --allowedTools "Read,Grep,Glob,Write,Edit,Bash,Skill,Agent"
+            --disallowedTools "AskUserQuestion,WebFetch,WebSearch"
+
+      - name: Prepare the comment
+        if: always()
+        run: python .claude/hooks/testflow.py ci-comment --out "$RUNNER_TEMP/comment.md"
+
+      - name: Save state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testing-state-pr-${{ env.PR }}
+          path: ${{ env.STATE_DIR }}/
+          include-hidden-files: true
+          retention-days: 30
+
+      - name: Save comment
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testing-comment
+          path: ${{ runner.temp }}/comment.md
+          retention-days: 7
+
+  report:
+    needs: test
+    if: always() && needs.test.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: testing-comment
+      - name: Post gates and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "$PR" --body-file comment.md
+
+  commit:
+    needs: test
+    if: needs.test.result == 'success' && github.event_name == 'issue_comment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.test.outputs.branch }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Load the trusted guard and the state
+        env:
+          BASE: ${{ needs.test.outputs.base }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trusted" .claude
+          git show "origin/$BASE:.claude/hooks/testflow.py" > "$RUNNER_TEMP/trusted/testflow.py"
+          git show "origin/$BASE:.claude/testing-guard.json" > .claude/testing-guard.json
+          echo "STATE_DIR=$(python -c "import json;print(json.load(open('.claude/testing-guard.json')).get('state_dir','testing'))")" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: testing-state-pr-${{ env.PR }}
+          path: ${{ env.STATE_DIR }}
+      - name: Commit exactly the approved diffs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVERS: ${{ vars.TESTING_APPROVERS }}
+          HEAD_SHA: ${{ needs.test.outputs.head }}
+          BRANCH: ${{ needs.test.outputs.branch }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA" || { echo "Branch moved, not committing."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python "$RUNNER_TEMP/trusted/testflow.py" ci-sync --repo "$GH_REPO" --pr "$PR" --approvers "$APPROVERS"
+          python "$RUNNER_TEMP/trusted/testflow.py" ci-apply
+          if [ "$(git rev-parse HEAD)" != "$HEAD_SHA" ]; then git push origin "HEAD:$BRANCH"; fi

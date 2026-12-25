@@ -1,0 +1,10 @@
+{
+  "state_dir": "testing",
+  "production_patterns": [],
+  "standing_approvals": {
+    "folder": true,
+    "read": [
+      "**"
+    ]
+  }
+}
